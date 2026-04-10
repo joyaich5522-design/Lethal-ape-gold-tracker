@@ -1,0 +1,172 @@
+-- Made by Roy aich
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoidRootPart = character:WaitForChild("HumanoidRootPart")
+
+-- Create GUI
+local screenGui = Instance.new("ScreenGui")
+screenGui.Parent = player:WaitForChild("PlayerGui")
+screenGui.ResetOnSpawn = false
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 250, 0, 150)
+mainFrame.Position = UDim2.new(0.5, -125, 0.5, -75)
+mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+mainFrame.BorderSizePixel = 2
+mainFrame.BorderColor3 = Color3.fromRGB(255, 215, 0)  -- Gold border
+mainFrame.Parent = screenGui
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, 0, 0, 40)
+titleLabel.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+titleLabel.Text = "Gold ESP"
+titleLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = 24
+titleLabel.Parent = mainFrame
+
+local toggleButton = Instance.new("TextButton")
+toggleButton.Size = UDim2.new(0.8, 0, 0, 40)
+toggleButton.Position = UDim2.new(0.1, 0, 0.3, 0)
+toggleButton.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+toggleButton.Text = "ESP: OFF"
+toggleButton.TextColor3 = Color3.new(1, 1, 1)
+toggleButton.Font = Enum.Font.Gotham
+toggleButton.TextSize = 20
+toggleButton.Parent = mainFrame
+
+local distanceLabel = Instance.new("TextLabel")
+distanceLabel.Size = UDim2.new(0.9, 0, 0, 30)
+distanceLabel.Position = UDim2.new(0.05, 0, 0.65, 0)
+distanceLabel.BackgroundTransparency = 1
+distanceLabel.Text = "Nearest Gold: --"
+distanceLabel.TextColor3 = Color3.fromRGB(255, 215, 0)
+distanceLabel.Font = Enum.Font.GothamSemibold
+distanceLabel.TextSize = 18
+distanceLabel.Parent = mainFrame
+
+-- Smooth Draggable (drag by title bar)
+local dragging = false
+local dragStart = nil
+local startPos = nil
+
+local function updateDrag(input)
+    local delta = input.Position - dragStart
+    mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+end
+
+titleLabel.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = mainFrame.Position
+        
+        input.Changed:Connect(function()
+            if input.UserInputChanged == Enum.UserInputType.MouseMovement then
+                updateDrag(input)
+            end
+        end)
+    end
+end)
+
+titleLabel.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        updateDrag(input)
+    end
+end)
+
+-- ESP Variables
+local ESPEnabled = false
+local GoldColor = Color3.fromRGB(255, 215, 0)
+local Highlights = {}
+
+local function addHighlight(part)
+    if not Highlights[part] then
+        local highlight = Instance.new("Highlight")
+        highlight.FillColor = GoldColor
+        highlight.OutlineColor = GoldColor
+        highlight.FillTransparency = 0.5
+        highlight.OutlineTransparency = 0
+        highlight.Adornee = part
+        highlight.Parent = part
+        Highlights[part] = highlight
+    end
+end
+
+local function removeAllHighlights()
+    for part, highlight in pairs(Highlights) do
+        if highlight then
+            highlight:Destroy()
+        end
+    end
+    Highlights = {}
+end
+
+local function isGoldPart(part)
+    if part:IsA("BasePart") then
+        local nameLower = string.lower(part.Name)
+        if string.find(nameLower, "gold") or string.find(nameLower, "ore") and part.Color == Color3.fromRGB(255, 215, 0) then
+            return true
+        end
+        if part.Material == Enum.Material.Neon and part.BrickColor == BrickColor.new("Bright yellow") then
+            return true
+        end
+    end
+    return false
+end
+
+-- Toggle Button
+toggleButton.MouseButton1Click:Connect(function()
+    ESPEnabled = not ESPEnabled
+    if ESPEnabled then
+        toggleButton.Text = "ESP: ON"
+        toggleButton.BackgroundColor3 = Color3.fromRGB(0, 200, 0)
+    else
+        toggleButton.Text = "ESP: OFF"
+        toggleButton.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+        removeAllHighlights()
+    end
+end)
+
+-- Main Loop
+RunService.RenderStepped:Connect(function()
+    if not ESPEnabled then
+        distanceLabel.Text = "Nearest Gold: --"
+        return
+    end
+    
+    local nearestDist = math.huge
+    local nearestFound = false
+    
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if isGoldPart(obj) then
+            addHighlight(obj)
+            
+            local dist = (obj.Position - humanoidRootPart.Position).Magnitude
+            if dist < nearestDist then
+                nearestDist = dist
+                nearestFound = true
+            end
+        end
+    end
+    
+    if nearestFound then
+        distanceLabel.Text = string.format("Nearest Gold: %.1f studs", nearestDist)
+    else
+        distanceLabel.Text = "Nearest Gold: None found"
+    end
+end)
+
+-- Clean up on character respawn
+player.CharacterAdded:Connect(function(newChar)
+    humanoidRootPart = newChar:WaitForChild("HumanoidRootPart")
+end)
